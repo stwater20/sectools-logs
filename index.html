@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log Lab 日誌分析室｜SecTools</title>
+<meta name="description" content="免上傳的繁中日誌分析工具。在瀏覽器整合 Apache、Nginx、Windows、Linux 與 Cloudflare 紀錄，透過時間軸、來源篩選及去識別匯出調查異常。">
+<link rel="canonical" href="https://logs.sectools.tw/">
+<meta name="theme-color" content="#f4f6f8">
+<link rel="icon" href="./brand.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./style.css">
+<script src="./samples.js" defer></script>
+<script src="./report.js" defer></script>
+<script src="./app.js" defer></script>
+</head>
+<body>
+<svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M7 10V7a5 5 0 1 1 10 0v3m-5 4v3"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+<symbol id="paste" viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M8 12h8m-8 4h6"/></symbol>
+<symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.5 2.6C12.4 12.2 12 12.8 12 14m0 3h.01"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+<symbol id="time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="warn" viewBox="0 0 24 24"><path d="M10 4 2 18q-1 3 2 3h16q3 0 2-3L14 4q-2-3-4 0Zm2 5v5m0 3h.01"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="chart" viewBox="0 0 24 24"><path d="M3 13h4l4-10 3 17 3-9h4"/></symbol>
+<symbol id="refresh" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 3 8M3 4v7h7"/></symbol>
+<symbol id="book" viewBox="0 0 24 24"><path d="M12 20C8 17 5 18 2 18V4c4-1 7 0 10 2 3-2 6-3 10-2v14c-3 0-6-1-10 2Zm0 0V6"/></symbol>
+</svg>
+<a href="#events" class="skip">跳至事件清單</a>
+<header><div class="wrap mast">
+<a href="https://sectools.tw/" class="logo"><img alt="" src="./brand.svg" width="44" height="44">SecTools</a><span class="loglab">Log Lab</span>
+<nav id="links"><a href="https://cve.sectools.tw/">漏洞情報</a><a href="https://news.sectools.tw/">資安新聞</a><a href="https://intel.sectools.tw/">IOC 比對</a><span aria-current="page">日誌分析</span></nav>
+<button id="guide" class="plain"><svg><use href="#help"/></svg> 使用說明</button>
+</div></header>
+<main class="wrap">
+<section class="intro">
+<div><div class="eyebrow"><svg><use href="#lock"/></svg>僅在本機處理</div>
+<h1>日誌分析室</h1><p>合併多份日誌，從時間軸追查異常事件。</p></div>
+<div id="drop">
+<svg class="paper" viewBox="0 0 74 70" aria-hidden="true" fill="none">
+<g transform="rotate(-11 35 35)"><rect x="10" y="9" width="40" height="50" rx="5" fill="#dee6eb" stroke="#90a4b4" stroke-width="1.5"/></g>
+<g stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7">
+<path d="M22 4h27l12 12v44a4 4 0 0 1-4 4H22a4 4 0 0 1-4-4V8q0-4 4-4Z" stroke="#284258" fill="white"/>
+<path d="M49 5v8q0 4 4 4h7" stroke="#284258"/>
+<path d="M26 17h11m-11 7h25M26 31h19M26 48h19m-19 7h24" stroke="#8496a8"/>
+<rect x="14" y="35" width="51" height="7" fill="#fed6bd"/><path d="M9 39h60" stroke="#e75716" stroke-width="2.7"/>
+</g></svg>
+<div class="prompt"><strong>拖曳日誌檔案至此</strong><small>LOG、TXT、CSV、JSON、XML · 共 8 MiB</small></div>
+<div class="actions"><button id="choose" class="primary"><svg><use href="#up"/></svg>選擇檔案</button><button id="pasteOpen"><svg><use href="#paste"/></svg>貼上文字</button></div>
+<input id="file" type="file" multiple hidden>
+</div>
+</section>
+<div class="notice" id="notice" hidden role="alert"></div>
+<section class="toolbar" aria-label="資料集">
+<div class="dataset">
+<label class="switch"><svg><use href="#book"/></svg><select id="sample" aria-label="切換示範資料">
+<option value="active" hidden>我的資料</option>
+<option value="all">範例 · 混合日誌</option>
+<option value="web">範例 · Apache / Nginx</option>
+<option value="auth">範例 · Linux 登入</option>
+<option value="win">範例 · Windows 事件</option>
+<option value="cf">範例 · Cloudflare</option>
+</select></label>
+<button id="quality" class="plain" title="開啟解析摘要與略過原因"></button>
+</div>
+<div class="actions">
+<select id="tz" class="small" aria-label="顯示時區"><option value="480">台北 UTC+8</option><option value="0">UTC</option></select>
+<button id="erase" class="plain">清除資料</button>
+<button id="export"><svg><use href="#down"/></svg>匯出</button>
+</div>
+</section>
+<div class="board">
+<section class="panel trend"><div class="phead"><h2><svg><use href="#chart"/></svg>事件時間軸</h2><span id="span"></span></div>
+<div id="metrics" aria-label="依標記篩選"></div>
+<div id="graph" class="graph" role="group" aria-label="各時段事件量，選擇直條篩選"></div>
+<div class="legend"><span>點選直條篩選時段</span><button class="plain" id="timeOff" hidden>取消時段篩選 ×</button></div>
+</section>
+<section class="panel side"><div class="phead"><h2>來源排行</h2><span id="addresses"></span></div>
+<div id="sources"></div>
+<div class="legend"><span>選擇來源查看相關事件</span><button class="plain" id="ipOff" hidden>取消來源篩選 ×</button></div></section>
+</div>
+<section class="panel results" id="events">
+<div class="filters"><h2>事件明細 <span id="count"></span></h2>
+<label class="search"><svg><use href="#search"/></svg><input id="query" autocomplete="off" type="search" spellcheck="false" placeholder="搜尋 IP、路徑、ID 或原文" aria-label="搜尋 IP、路徑、ID 或原文"></label>
+<select id="kind" aria-label="依日誌類型篩選"><option value="all">全部類型</option><option value="web">Web</option><option value="auth">Linux</option><option value="win">Windows</option><option value="cf">Cloudflare</option></select>
+<select id="flag" aria-label="依事件類別篩選"><option value="all">全部事件</option><option value="attention">注意與警示</option><option value="0">一般</option><option value="1">注意</option><option value="2">警示</option><option value="fail">驗證失敗</option><option value="burst">短時間多次失敗</option><option value="4xx">HTTP 4xx</option><option value="5xx">HTTP 5xx</option></select>
+<button id="reset" class="plain" title="重設所有篩選"><svg><use href="#refresh"/></svg>重設</button>
+</div>
+<div id="active" hidden></div>
+<div class="tablebox"><table><thead><tr><th>標記</th><th id="sortBy" aria-sort="descending"><button id="sort">時間 ↓</button></th><th>類型</th><th>來源 IP / 主機</th><th>動作</th><th>目標</th><th>結果</th><th aria-label="詳細資訊"></th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="empty" hidden></div>
+<div class="pager"><span id="range"></span><div class="actions"><button id="prev">上一頁</button><span id="page"></span><button id="next">下一頁</button></div></div>
+</section>
+<div class="under"><div>標記依事件規則產生，需結合情境判讀。<button id="rules" class="plain">查看判讀方式</button></div><span>不儲存日誌 · 重新整理即清除</span></div>
+</main>
+<footer><div class="wrap"><strong>SecTools <span>/</span> Log Lab</strong><div><a href="https://cve.sectools.tw/">漏洞情報</a><a href="https://news.sectools.tw/">資安新聞</a><a href="https://intel.sectools.tw/">IOC 比對</a></div></div></footer>
+<div class="sr" aria-live="polite" id="live"></div>
+<dialog id="modal" aria-labelledby="modalTitle"><div class="mHead"><h2 id="modalTitle"></h2><button id="dismiss" aria-label="關閉"><svg><use href="#close"/></svg></button></div><div id="content"></div></dialog>
+<template id="helpBody">
+<p>匯入後，示範資料會由你的日誌取代。可一次選擇多個檔案，合併比對同一時段的不同來源。未通過解析的資料不會列入統計。</p>
+<h3>可讀取的文字格式</h3>
+<ul><li><b>Apache / Nginx</b>　Common 或 Combined，一行一筆。支援前置虛擬主機欄位。</li>
+<li><b>Linux</b>　auth.log / secure，時間為傳統 syslog（月日時間）或 ISO 8601，並含主機與服務名稱。</li>
+<li><b>Windows</b>　事件檢視器的 Event XML 或 CSV。需有 Event ID 與 Date and Time，或 Id 與 TimeCreated。請先匯出原始 EVTX。中文欄位可用事件識別碼、日期及時間等標準譯名。</li>
+<li><b>Cloudflare</b>　HTTP 請求的 JSON 陣列、JSONL 或 CSV。需有 ClientIP、EdgeStartTimestamp 和 EdgeResponseStatus 或 SecurityAction。</li></ul>
+<h3>標記怎麼判讀？</h3>
+<p>一般表示未命中規則。注意包含 HTTP 4xx、邊緣攔截、驗證失敗、Windows 警告或 Linux 驗證服務錯誤。警示包含 HTTP 5xx、Windows 錯誤與重大事件、安全性記錄 1102 / 4740，以及同一來源 IP 在 5 分鐘內的第 5 筆與後續驗證失敗訊息。標記先依整份資料計算，篩選不會改變原始標記。</p>
+<p>同一次驗證可能產生多筆紀錄。代理伺服器或共用 IP 可能代表多名使用者。一般事件仍可能有風險，請對照原文與環境判斷。</p>
+<h3>時間與資料保護</h3>
+<p>時間戳記會依自身時區換算。缺少時區時，匯入前可指定台北或 UTC；沒有年份的紀錄整批套用同一年。跨年日誌請先補年份。台北或 UTC 顯示切換不會重新解析原始時間。</p>
+<p>解析過程在瀏覽器內進行，不送出檔案或記入瀏覽器儲存空間。範例為合成資料。每次最多 8 個檔案、合計 8 MiB 或 30,000 筆。支援 UTF-8、含 BOM 的 UTF-16 及 Big5。單筆上限 32,768 字元，CSV 最多 256 欄。</p>
+</template>
+<noscript>請啟用 JavaScript 在瀏覽器本機解析日誌。</noscript>
+</body></html>
