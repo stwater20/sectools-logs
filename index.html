@@ -14,6 +14,17 @@
 <script src="./samples.js" defer></script>
 <script src="./report.js" defer></script>
 <script src="./app.js" defer></script>
+<meta property="og:site_name" content="SecTools.tw">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:title" content="Log Lab 日誌分析室｜SecTools">
+<meta property="og:description" content="免上傳的繁中日誌分析工具。在瀏覽器整合 Apache、Nginx、Windows、Linux 與 Cloudflare 紀錄，透過時間軸、來源篩選及去識別匯出調查異常。">
+<meta property="og:url" content="https://logs.sectools.tw/">
+<meta property="og:image" content="https://logs.sectools.tw/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Log Lab 日誌分析室｜SecTools">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
 <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -32,9 +43,9 @@
 <symbol id="book" viewBox="0 0 24 24"><path d="M12 20C8 17 5 18 2 18V4c4-1 7 0 10 2 3-2 6-3 10-2v14c-3 0-6-1-10 2Zm0 0V6"/></symbol>
 </svg>
 <a href="#events" class="skip">跳至事件清單</a>
-<header><div class="wrap mast">
-<a href="https://sectools.tw/" class="logo"><img alt="" src="./brand.svg" width="44" height="44">SecTools</a><span class="loglab">Log Lab</span>
-<nav id="links"><a href="https://cve.sectools.tw/">漏洞情報</a><a href="https://news.sectools.tw/">資安新聞</a><a href="https://intel.sectools.tw/">IOC 比對</a><span aria-current="page">日誌分析</span></nav>
+<header><div class="wrap suite">
+<a class="identity" href="./" aria-label="SecTools Log Lab 首頁"><img src="./brand.svg" alt="" width="40" height="40">SecTools<span>Log Lab</span></a>
+<nav aria-label="SecTools 服務"><a href="https://cve.sectools.tw/">漏洞情報</a><a href="https://news.sectools.tw/">資安新聞</a><a href="https://intel.sectools.tw/">IOC 比對</a><a href="./" aria-current="page">日誌分析</a></nav>
 <button id="guide" class="plain"><svg><use href="#help"/></svg> 使用說明</button>
 </div></header>
 <main class="wrap">
@@ -78,7 +89,7 @@
 <section class="panel trend"><div class="phead"><h2><svg><use href="#chart"/></svg>事件時間軸</h2><span id="span"></span></div>
 <div id="metrics" aria-label="依標記篩選"></div>
 <div id="graph" class="graph" role="group" aria-label="各時段事件量，選擇直條篩選"></div>
-<div class="legend"><span>點選直條篩選時段</span><button class="plain" id="timeOff" hidden>取消時段篩選 ×</button></div>
+<div class="legend timelineActions"><button id="peak" class="plain" hidden></button><span id="tipText">點選直條篩選時段</span><button class="plain" id="timeOff" hidden>取消時段篩選 ×</button></div>
 </section>
 <section class="panel side"><div class="phead"><h2>來源排行</h2><span id="addresses"></span></div>
 <div id="sources"></div>
@@ -86,11 +97,12 @@
 </div>
 <section class="panel results" id="events">
 <div class="filters"><h2>事件明細 <span id="count"></span></h2>
-<label class="search"><svg><use href="#search"/></svg><input id="query" autocomplete="off" type="search" spellcheck="false" placeholder="搜尋 IP、路徑、ID 或原文" aria-label="搜尋 IP、路徑、ID 或原文"></label>
+<label class="search"><svg><use href="#search"/></svg><input id="query" autocomplete="off" type="search" spellcheck="false" placeholder="搜尋 IP、路徑、ID 或原文" aria-label="搜尋 IP、路徑、ID 或原文" data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"></label>
 <select id="kind" aria-label="依日誌類型篩選"><option value="all">全部類型</option><option value="web">Web</option><option value="auth">Linux</option><option value="win">Windows</option><option value="cf">Cloudflare</option></select>
 <select id="flag" aria-label="依事件類別篩選"><option value="all">全部事件</option><option value="attention">注意與警示</option><option value="0">一般</option><option value="1">注意</option><option value="2">警示</option><option value="fail">驗證失敗</option><option value="burst">短時間多次失敗</option><option value="4xx">HTTP 4xx</option><option value="5xx">HTTP 5xx</option></select>
 <button id="reset" class="plain" title="重設所有篩選"><svg><use href="#refresh"/></svg>重設</button>
 </div>
+<div id="markBar" hidden><button id="saved" aria-pressed="false"></button><span>重設篩選會保留書籤</span><button id="clearMarks" class="plain">清空書籤</button></div>
 <div id="active" hidden></div>
 <div class="tablebox"><table><thead><tr><th>標記</th><th id="sortBy" aria-sort="descending"><button id="sort">時間 ↓</button></th><th>類型</th><th>來源 IP / 主機</th><th>動作</th><th>目標</th><th>結果</th><th aria-label="詳細資訊"></th></tr></thead><tbody id="rows"></tbody></table></div>
 <div id="empty" hidden></div>
@@ -111,6 +123,9 @@
 <h3>標記怎麼判讀？</h3>
 <p>一般表示未命中規則。注意包含 HTTP 4xx、邊緣攔截、驗證失敗、Windows 警告或 Linux 驗證服務錯誤。警示包含 HTTP 5xx、Windows 錯誤與重大事件、安全性記錄 1102 / 4740，以及同一來源 IP 在 5 分鐘內的第 5 筆與後續驗證失敗訊息。標記先依整份資料計算，篩選不會改變原始標記。</p>
 <p>同一次驗證可能產生多筆紀錄。代理伺服器或共用 IP 可能代表多名使用者。一般事件仍可能有風險，請對照原文與環境判斷。</p>
+<h3>異常時段與事件書籤</h3>
+<p>在符合類型、搜尋、事件類別及來源的時間軸中，尋找注意與警示合計最多的連續 5 分鐘。平手時先比較警示數，再選較早的區間。這是事件密度，無法據此判定已發生攻擊。</p>
+<p>點開事件可以加入書籤。查看書籤時可再篩選及匯出。書籤只留在目前的分頁，更換資料、清除資料或重新整理時會移除。</p>
 <h3>時間與資料保護</h3>
 <p>時間戳記會依自身時區換算。缺少時區時，匯入前可指定台北或 UTC；沒有年份的紀錄整批套用同一年。跨年日誌請先補年份。台北或 UTC 顯示切換不會重新解析原始時間。</p>
 <p>解析過程在瀏覽器內進行，不送出檔案或記入瀏覽器儲存空間。範例為合成資料。每次最多 8 個檔案、合計 8 MiB 或 30,000 筆。支援 UTF-8、含 BOM 的 UTF-16 及 Big5。單筆上限 32,768 字元，CSV 最多 256 欄。</p>

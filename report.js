@@ -18,4 +18,21 @@ function LogReport(rows, descending, formatType, detail=false){
   };
   return '\ufeff'+Object.keys(out[0]).join(',')+'\r\n'+out.map(obj=>Object.values(obj).map(quote).join(',')).join('\r\n');
 }
+// Input is already in chronological order. Both pointers advance at most once per marked time.
+function busiestWindow(rows){
+  const list=rows.filter(r=>r.level>0);
+  let best=null,alerts=0,right=0;
+  for(let left=0;left<list.length;left++){
+    const start=list[left].t,end=start+300000;
+    while(right<list.length&&list[right].t<end){
+      if(list[right].level===2)alerts++;
+      right++;
+    }
+    const count=right-left;
+    if(!best||count>best.count||(count===best.count&&alerts>best.alerts))best={start,end,count,alerts};
+    if(list[left].level===2)alerts--;
+  }
+  return best;
+}
+LogReport.busiestWindow=busiestWindow;
 if(typeof module!=='undefined')module.exports=LogReport;

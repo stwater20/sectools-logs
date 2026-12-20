@@ -15,6 +15,8 @@ const names={web:'Web',auth:'Linux',win:'Windows',cf:'Cloudflare'};
 const levels=['一般','注意','警示'];
 const size=20, maxBytes=8*1024*1024;
 let data={records:[],total:0,bad:[]}, mode='all', options, currentWorker, cycle=0, busy=false, page=1;
+const marks=new Set();
+let bookmarksOnly=false;
 let ip='', period=null, desc=true, selected=[], timer, returnTo;
 const dateStr = t=>new Date(t+(+$('tz').value*60000)).toISOString().slice(0,19).replace('T',' ');
 function short(t){return dateStr(t).slice(5,16).replace('-','/')}
@@ -44,11 +46,12 @@ function statsList(pairs){
   return dl;
 }
 function resetFilters(){
+  bookmarksOnly=false;
   $('query').value='';$('flag').value='all';$('kind').value='all';ip='';period=null;page=1;
 }
 function status(){
   $('sample').value=mode;
-  $('quality').textContent=busy?'正在本機解析…':!data.total?'尚未匯入':'已解析 '+format(data.records.length)+' / '+format(data.total)+' 筆'+(data.bad.length?' · 查看略過原因':' ⓘ');
+  $('quality').textContent=busy?'正在本機解析…':!data.total?'尚未匯入':'已解析 '+format(data.records.length)+' / '+format(data.total)+' 筆'+(data.bad.length?' · 查看略過原因':' · 摘要');
   $('quality').classList.toggle('error',!!data.bad.length);
   $('quality').disabled=!data.total||busy;
   $('export').disabled=!selected.length||busy;
@@ -78,7 +81,7 @@ async function load(source,next,opts={year:new Date().getFullYear(),offset:480})
       if(id!==cycle)return;
       if(e.data.error){fail(e.data.error);return}
       if(!e.data.total){fail('沒有可分析的內容。請選擇有事件的文字檔。');return}
-      cancel();data=e.data;mode=next;options=opts;desc=true;
+      cancel();marks.clear();data=e.data;mode=next;options=opts;desc=true;
       resetFilters();render();
       notify(data.records.length?'成功解析 '+format(data.records.length)+' 筆事件。':'未辨識出可用事件。請查看解析摘要與支援格式。',!data.records.length);
       if(data.bad.length&&!data.records.length)quality();
@@ -95,7 +98,7 @@ function exampleChange(){
 $('sample').onchange=exampleChange;
 $('erase').onclick=()=>{
   if(mode==='active'&&data.total&&!confirm('清除這個分頁中的所有事件與篩選？'))return;
-  cancel();mode='active';data={records:[],total:0,bad:[]};resetFilters();render();notify('已清除資料');
+  cancel();marks.clear();mode='active';data={records:[],total:0,bad:[]};resetFilters();render();notify('已清除資料');
 };
 $('choose').onclick=()=>$('file').click();
 $('file').onchange=()=>{const files=[...$('file').files];$('file').value='';if(files.length)importer(files)};
@@ -110,6 +113,7 @@ function importer(files){
   }else{
     area.placeholder='在這裡貼上文字日誌、JSON、CSV 或 XML…';
     area.setAttribute('aria-label','日誌文字');area.spellcheck=false;
+    for(const key of ['data-gramm','data-gramm_editor','data-enable-grammarly'])area.setAttribute(key,'false');
     area.setAttribute('autocomplete','off');area.setAttribute('autocorrect','off');area.setAttribute('autocapitalize','off');area.inputMode='text';
     body.append(area);
   }
@@ -169,7 +173,7 @@ function selectFlag(flag){
   $('flag').value=$('flag').value===flag?'all':flag;page=1;render();
 }
 function selectIP(value){ip=value===ip?'':value;page=1;render()}
-function setPeriod(range){period=period&&range&&period.start===range.start?null:range;page=1;render()}
+function setPeriod(range){period=period&&range&&period.start===range.start&&period.end===range.end?null:range;page=1;render()}
 function metrics(base){
   $('metrics').replaceChildren();
   const counts=[0,0,0];for(const r of base)counts[r.level]++;
@@ -185,6 +189,18 @@ function timeline(a){
   const chart=$('graph');chart.replaceChildren();
   const small=matchMedia('(max-width:620px)').matches;
   visible($('timeOff'),!!period);
+  const peak=window.LogReport.busiestWindow(a);
+  visible($('peak'),!!peak&&!period);
+  $('tipText').textContent=period&&period.count?'已選擇 5 分鐘高峰時段':'點選直條篩選時段';
+  $('peak').onclick=null;
+  if(peak&&!period){
+    const total=a.reduce((n,row)=>n+Number(row.t>=peak.start&&row.t<peak.end),0);
+    $('peak').textContent='定位高峰 · 5 分鐘內 '+format(peak.count)+' 筆注意與警示';
+    $('tipText').textContent='共 '+format(total)+' 筆事件';
+    visible($('tipText'),true);
+    $('peak').title=dateStr(peak.start)+' 起，注意 '+(peak.count-peak.alerts)+' 筆、警示 '+peak.alerts+' 筆。點選查看同時段事件。';
+    $('peak').onclick=()=>{setPeriod(peak);$('events').scrollIntoView({block:'start'});};
+  }
   if(!a.length){$('span').textContent='';chart.append(node('p','muted','沒有相符的時段'));return}
   const start=a[0].t,end=a[a.length-1].t;
   $('span').textContent=short(start)+' — '+(short(end).slice(0,5)===short(start).slice(0,5)?short(end).slice(6):short(end));
@@ -217,6 +233,7 @@ function timeline(a){
     const body=levels.map((k,j)=>k+' '+format(counts[j])).join('   ');
     action.setAttribute('aria-label',desc+'，'+body);
     action.disabled=!sum;
+    if(!period&&peak&&peak.start<r&&peak.end>l&&counts[1]+counts[2])action.classList.add('highlight');
     if(period)action.classList.toggle('dim',period.start>=r||period.end<=l);
     action.onmouseenter=action.onfocus=()=>{
       tip.replaceChildren(node('strong','',desc),node('span','',body));tip.hidden=false;
@@ -262,6 +279,13 @@ function inspect(r){
     else period={start:r.t-300000,end:r.t+300001};
     render();
   };
+  const bookmark=btn(marks.has(r)?'移除書籤':'加入書籤',()=>{
+    if(marks.has(r))marks.delete(r);else marks.add(r);
+    if(!marks.size)bookmarksOnly=false;
+    bookmark.textContent=marks.has(r)?'移除書籤':'加入書籤';
+    mark(bookmark,marks.has(r));render();
+  });
+  mark(bookmark,marks.has(r));actions.append(bookmark);
   if(r.src!=='—')actions.append(btn('只看此來源',()=>pivot(true)));
   actions.append(btn('查看前後 5 分鐘',()=>pivot(false),'primary'));
   box.append(actions);dialog('事件詳情',box);
@@ -274,6 +298,7 @@ function table(){
   for(let i=start;i<end;i++){
     const r=selected[desc?n-1-i:i];
     const row=node('tr');
+    if(marks.has(r)){row.classList.add('marked');row.setAttribute('aria-label','已加書籤的事件');}
     const td=(txt,cls='')=>{const c=node('td',cls,txt);row.append(c);return c};
     td().append(node('span','badge l'+r.level,levels[r.level]));
     const timeCell=td(dateStr(r.t).slice(5),'mono');timeCell.title=dateStr(r.t);
@@ -295,18 +320,32 @@ function table(){
 }
 function render(){
   const q=$('query').value.toLowerCase().trim(),f=$('flag').value,k=$('kind').value;
-  const subset=data.records.filter(r=>(k==='all'||k===r.kind)&&(!q||r.raw.toLowerCase().includes(q)||r.status.toLowerCase().includes(q)||r.reason.toLowerCase().includes(q)));
+  const subset=data.records.filter(r=>(!bookmarksOnly||marks.has(r))&&(k==='all'||k===r.kind)&&(!q||r.raw.toLowerCase().includes(q)||r.status.toLowerCase().includes(q)||r.reason.toLowerCase().includes(q)));
   const inTime=r=>!period||r.t>=period.start&&r.t<period.end;
   const withIP=r=>!ip||r.src===ip;
   const flagged=subset.filter(r=>matches(r,f));
   selected=flagged.filter(r=>inTime(r)&&withIP(r));
   metrics(subset.filter(r=>inTime(r)&&withIP(r)));timeline(flagged.filter(withIP));sources(flagged.filter(inTime));
+  visible($('markBar'),marks.size>0);
+  $('saved').textContent=(bookmarksOnly?'顯示全部':'只看書籤')+' · '+format(marks.size);
+  mark($('saved'),bookmarksOnly);
   const pills=$('active');pills.replaceChildren();
   if(ip)pills.append(btn(ip+'  ×',()=>selectIP('')));
+  if(period?.count){
+    const n=selected.filter(r=>r.level>0).length;
+    pills.append(node('span','peakInfo','時段內共 '+format(selected.length)+' 筆，含 '+format(n)+' 筆注意與警示'));
+  }
   if(period)pills.append(btn(dateStr(period.start)+' ～ '+dateStr(period.end-1)+'  ×',()=>setPeriod(null)));
   visible(pills,!!(period||ip));table();status();
   $('live').textContent='符合條件 '+format(selected.length)+' 筆';
 }
+$('saved').onclick=()=>{
+  const next=!bookmarksOnly;resetFilters();bookmarksOnly=next;render();
+};
+$('clearMarks').onclick=()=>{
+  if(!confirm('要清空這份日誌的所有事件書籤嗎？'))return;
+  marks.clear();bookmarksOnly=false;page=1;render();
+};
 $('query').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{page=1;render()},125)};
 $('reset').onclick=()=>{resetFilters();render()};
 $('timeOff').onclick=()=>setPeriod(null);$('ipOff').onclick=()=>selectIP('');
@@ -330,7 +369,7 @@ $('export').onclick=()=>{
     a.href=url;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);close();
   };
   const actions=node('div','mActions');actions.append(btn('下載 JSON',()=>save('json')),btn('下載 CSV',()=>save('csv'),'primary'));
-  box.append(node('p','','將目前篩選的 '+format(selected.length)+' 筆事件匯出（包含所有頁面）。'),info,label,alert,actions);dialog('匯出事件',box);
+  box.append(node('p','',(bookmarksOnly?'將書籤中符合條件的 ':'將目前篩選的 ')+format(selected.length)+' 筆事件匯出（包含所有頁面）。'),info,label,alert,actions);dialog('匯出事件',box);
 };
 load(exampleFiles('all'),'all');
 })();

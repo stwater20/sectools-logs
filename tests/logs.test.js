@@ -93,3 +93,13 @@ test('static shell and browser code cannot transmit or persist input',()=>{
     assert.doesNotMatch(readFile(file),/innerHTML|eval\(|document\.write\(|XMLHttpRequest|fetch\(|sendBeacon|localStorage|sessionStorage|indexedDB|new WebSocket/);
   }
 });
+
+test('sliding peak crosses clock boundaries, excludes the right edge and ignores routine events',()=>{
+  const rows=[[0,0],[299000,1],[301000,2],[302000,0],[599000,1]].map(([t,level])=>({t,level}));
+  assert.deepEqual(report.busiestWindow(rows),{start:299000,end:599000,count:2,alerts:1});
+  assert.equal(report.busiestWindow([{t:0,level:0}]),null);
+});
+test('peak prefers more alerts then earliest time, including simultaneous events',()=>{
+  const rows=[[0,1],[0,1],[310000,2],[310000,2],[620000,2],[620000,2]].map(([t,level])=>({t,level}));
+  assert.deepEqual(report.busiestWindow(rows),{start:310000,end:610000,count:2,alerts:2});
+});
